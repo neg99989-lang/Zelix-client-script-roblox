@@ -1,3 +1,6 @@
+--!strict
+-- ZELIX CLIENT (Luau) — 3-pane monochromatic GUI (Combat, Visuals, Movement, Player, Misc, Settings)
+
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -5,404 +8,486 @@ local UserInputService = game:GetService("UserInputService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
-local PALETTE = {
+local THEME = {
 	Bg = Color3.fromRGB(8, 8, 8),
 	Sidebar = Color3.fromRGB(16, 16, 16),
 	Card = Color3.fromRGB(24, 24, 24),
-	CardHover = Color3.fromRGB(34, 34, 34),
-	Active = Color3.fromRGB(255, 255, 255),
-	Text = Color3.fromRGB(242, 242, 242),
+	CardHover = Color3.fromRGB(32, 32, 32),
+	White = Color3.fromRGB(255, 255, 255),
+	Text = Color3.fromRGB(244, 244, 244),
 	Muted = Color3.fromRGB(133, 133, 133),
-	Border = Color3.fromRGB(255, 255, 255),
-	Off = Color3.fromRGB(45, 45, 45),
-	Dark = Color3.fromRGB(8, 8, 8),
+	Off = Color3.fromRGB(44, 44, 44),
+	Ink = Color3.fromRGB(8, 8, 8),
 }
 
 local CATEGORIES = {
-	{ Name = "Combat", Icon = "⚔", Modules = {
-		{ Name = "Module 01", Desc = "Slot 01", Enabled = false },
-		{ Name = "Module 02", Desc = "Slot 02", Enabled = false },
-		{ Name = "Module 03", Desc = "Slot 03", Enabled = false },
-		{ Name = "Module 04", Desc = "Slot 04", Enabled = false },
-	}},
-	{ Name = "Visuals", Icon = "◈", Modules = {
-		{ Name = "Module 01", Desc = "Slot 01", Enabled = false },
-		{ Name = "Module 02", Desc = "Slot 02", Enabled = false },
-		{ Name = "Module 03", Desc = "Slot 03", Enabled = false },
-	}},
-	{ Name = "Movement", Icon = "⟫", Modules = {
-		{ Name = "Module 01", Desc = "Slot 01", Enabled = false },
-		{ Name = "Module 02", Desc = "Slot 02", Enabled = false },
-	}},
-	{ Name = "Player", Icon = "◉", Modules = {
-		{ Name = "Module 01", Desc = "Slot 01", Enabled = false },
-		{ Name = "Module 02", Desc = "Slot 02", Enabled = false },
-	}},
-	{ Name = "Misc", Icon = "❖", Modules = {
-		{ Name = "Module 01", Desc = "Slot 01", Enabled = false },
-	}},
-	{ Name = "Settings", Icon = "⚙", Modules = {
-		{ Name = "Animations", Desc = "Smooth UI transitions", Enabled = true },
-		{ Name = "Compact Mode", Desc = "Mobile spacing", Enabled = false },
-	}},
+	{ Name = "Combat", Icon = "⚔", Slots = 4 },
+	{ Name = "Visuals", Icon = "◈", Slots = 4 },
+	{ Name = "Movement", Icon = "⟫", Slots = 3 },
+	{ Name = "Player", Icon = "◉", Slots = 2 },
+	{ Name = "Misc", Icon = "❖", Slots = 2 },
+	{ Name = "Settings", Icon = "⚙", Slots = 2 },
 }
 
-local function getRoot()
-	local ok, core = pcall(function() return game:GetService("CoreGui") end)
-	if ok and core then
-		local test = pcall(function()
-			local p = Instance.new("Frame")
-			p.Parent = core
-			p:Destroy()
+local function resolveParent(): Instance
+	local fn = (getgenv and getgenv().gethui) or rawget(_G, "gethui")
+	if type(fn) == "function" then
+		local ok, hui = pcall(fn)
+		if ok and typeof(hui) == "Instance" then
+			return hui
+		end
+	end
+	local okCore, core = pcall(function()
+		return game:GetService("CoreGui")
+	end)
+	if okCore and core then
+		local okTest = pcall(function()
+			local probe = Instance.new("Folder")
+			probe.Parent = core
+			probe:Destroy()
 		end)
-		if test then return core end
+		if okTest then
+			return core
+		end
 	end
 	return PlayerGui
 end
 
-local function corner(parent, r)
+local function round(inst: GuiObject, radius: number)
 	local c = Instance.new("UICorner")
-	c.CornerRadius = UDim.new(0, r)
-	c.Parent = parent
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = inst
 end
 
-local function stroke(parent, transp)
+local function stroke(inst: GuiObject, transparency: number?): UIStroke
 	local s = Instance.new("UIStroke")
-	s.Color = PALETTE.Border
-	s.Transparency = transp or 0.86
+	s.Color = THEME.White
+	s.Transparency = transparency or 0.88
 	s.Thickness = 1
 	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = parent
+	s.Parent = inst
 	return s
 end
 
-local function tw(obj, t, props)
-	local anim = TweenService:Create(obj, TweenInfo.new(t, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), props)
-	anim:Play()
-	return anim
+local function tween(inst: Instance, duration: number, goal: { [string]: any })
+	local t = TweenService:Create(
+		inst,
+		TweenInfo.new(duration, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+		goal
+	)
+	t:Play()
+	return t
 end
 
-local root = getRoot()
-local old = root:FindFirstChild("ZELIX_UI")
-if old then old:Destroy() end
+local parent = resolveParent()
+local existing = parent:FindFirstChild("ZELIX_CLIENT")
+if existing then
+	existing:Destroy()
+end
 
 local Gui = Instance.new("ScreenGui")
-Gui.Name = "ZELIX_UI"
+Gui.Name = "ZELIX_CLIENT"
 Gui.ResetOnSpawn = false
 Gui.IgnoreGuiInset = true
+Gui.DisplayOrder = 2147483647
 Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-Gui.Parent = root
+Gui.Parent = parent
 
--- Кнопка открытия (сдвинута ниже топбара Roblox)
-local Pill = Instance.new("TextButton")
-Pill.Size = UDim2.fromOffset(92, 34)
-Pill.Position = UDim2.fromOffset(14, 56)
-Pill.BackgroundColor3 = PALETTE.Sidebar
-Pill.Text = "ZELIX"
-Pill.TextColor3 = PALETTE.Active
-Pill.Font = Enum.Font.GothamBold
-Pill.TextSize = 13
-Pill.ZIndex = 20
-Pill.Parent = Gui
-corner(Pill, 9)
-stroke(Pill, 0.82)
+-- Floating toggle button (clear of Roblox topbar)
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Name = "ToggleBtn"
+ToggleBtn.Size = UDim2.fromOffset(104, 38)
+ToggleBtn.Position = UDim2.new(0, 16, 1, -56)
+ToggleBtn.BackgroundColor3 = THEME.Sidebar
+ToggleBtn.Text = "ZELIX"
+ToggleBtn.TextColor3 = THEME.White
+ToggleBtn.Font = Enum.Font.GothamBold
+ToggleBtn.TextSize = 13
+ToggleBtn.AutoButtonColor = false
+ToggleBtn.ZIndex = 50
+ToggleBtn.Parent = Gui
+round(ToggleBtn, 10)
+stroke(ToggleBtn, 0.82)
 
--- Главное окно
-local Main = Instance.new("Frame")
-Main.AnchorPoint = Vector2.new(0.5, 0.5)
-Main.Position = UDim2.fromScale(0.5, 0.54)
-Main.Size = UDim2.fromOffset(760, 420)
-Main.BackgroundColor3 = PALETTE.Bg
-Main.BorderSizePixel = 0
-Main.ClipsDescendants = true
-Main.ZIndex = 10
-Main.Parent = Gui
-corner(Main, 14)
-stroke(Main, 0.85)
+-- Main Window
+local Win = Instance.new("Frame")
+Win.Name = "MainWindow"
+Win.AnchorPoint = Vector2.new(0.5, 0.5)
+Win.Position = UDim2.fromScale(0.5, 0.52)
+Win.Size = UDim2.fromScale(0.86, 0.74)
+Win.BackgroundColor3 = THEME.Bg
+Win.BorderSizePixel = 0
+Win.ClipsDescendants = true
+Win.ZIndex = 10
+Win.Parent = Gui
+round(Win, 16)
+local winStroke = stroke(Win, 0.84)
 
-local MainScale = Instance.new("UIScale")
-MainScale.Scale = 1
-MainScale.Parent = Main
+local SizeLimit = Instance.new("UISizeConstraint")
+SizeLimit.MinSize = Vector2.new(460, 260)
+SizeLimit.MaxSize = Vector2.new(1040, 600)
+SizeLimit.Parent = Win
 
-local function fitViewport()
-	local cam = workspace.CurrentCamera
-	local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-	local w = math.clamp(vp.X * 0.86, 360, 860)
-	local h = math.clamp(vp.Y * 0.76, 250, 480)
-	Main.Size = UDim2.fromOffset(w, h)
-	MainScale.Scale = vp.X < 680 and 0.9 or 1
-end
-fitViewport()
-if workspace.CurrentCamera then
-	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitViewport)
-end
+-- Top Bar
+local TopBar = Instance.new("Frame")
+TopBar.Name = "TopBar"
+TopBar.Size = UDim2.new(1, 0, 0, 44)
+TopBar.BackgroundColor3 = THEME.Sidebar
+TopBar.BorderSizePixel = 0
+TopBar.ZIndex = 12
+TopBar.Parent = Win
 
--- Верхняя панель (drag)
-local Top = Instance.new("Frame")
-Top.Size = UDim2.new(1, 0, 0, 40)
-Top.BackgroundColor3 = PALETTE.Sidebar
-Top.BorderSizePixel = 0
-Top.ZIndex = 12
-Top.Parent = Main
+local TopDivider = Instance.new("Frame")
+TopDivider.Size = UDim2.new(1, 0, 0, 1)
+TopDivider.Position = UDim2.new(0, 0, 1, -1)
+TopDivider.BackgroundColor3 = THEME.White
+TopDivider.BackgroundTransparency = 0.92
+TopDivider.BorderSizePixel = 0
+TopDivider.ZIndex = 13
+TopDivider.Parent = TopBar
 
 local TopTitle = Instance.new("TextLabel")
-TopTitle.Position = UDim2.fromOffset(14, 0)
-TopTitle.Size = UDim2.new(0.5, 0, 1, 0)
+TopTitle.Position = UDim2.fromOffset(16, 0)
+TopTitle.Size = UDim2.new(0.6, 0, 1, 0)
 TopTitle.BackgroundTransparency = 1
-TopTitle.Text = "ZELIX  ·  v1.0"
-TopTitle.TextColor3 = PALETTE.Active
+TopTitle.Text = "ZELIX   /   v1.0"
+TopTitle.TextColor3 = THEME.White
 TopTitle.TextXAlignment = Enum.TextXAlignment.Left
 TopTitle.Font = Enum.Font.GothamBold
-TopTitle.TextSize = 13
+TopTitle.TextSize = 14
 TopTitle.ZIndex = 13
-TopTitle.Parent = Top
+TopTitle.Parent = TopBar
 
-local Close = Instance.new("TextButton")
-Close.AnchorPoint = Vector2.new(1, 0.5)
-Close.Position = UDim2.new(1, -10, 0.5, 0)
-Close.Size = UDim2.fromOffset(26, 26)
-Close.BackgroundColor3 = PALETTE.Card
-Close.Text = "×"
-Close.TextColor3 = PALETTE.Active
-Close.Font = Enum.Font.GothamBold
-Close.TextSize = 16
-Close.ZIndex = 14
-Close.Parent = Top
-corner(Close, 6)
-stroke(Close, 0.82)
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Name = "CloseBtn"
+CloseBtn.AnchorPoint = Vector2.new(1, 0.5)
+CloseBtn.Position = UDim2.new(1, -12, 0.5, 0)
+CloseBtn.Size = UDim2.fromOffset(30, 30)
+CloseBtn.BackgroundColor3 = THEME.Card
+CloseBtn.Text = "×"
+CloseBtn.TextColor3 = THEME.White
+CloseBtn.Font = Enum.Font.GothamMedium
+CloseBtn.TextSize = 18
+CloseBtn.AutoButtonColor = false
+CloseBtn.ZIndex = 14
+CloseBtn.Parent = TopBar
+round(CloseBtn, 8)
+stroke(CloseBtn, 0.84)
 
 -- Drag (Touch + Mouse)
 do
-	local dragging, dragInput, startPos, startInput = false, nil, nil, nil
-	Top.InputBegan:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
+	local dragging = false
+	local activeInput: InputObject? = nil
+	local dragStart = Vector2.zero
+	local startPos = Win.Position
+
+	TopBar.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
-			dragInput = inp
-			startPos = Main.Position
-			startInput = inp.Position
-			inp.Changed:Connect(function()
-				if inp.UserInputState == Enum.UserInputState.End then dragging = false end
+			activeInput = input
+			dragStart = input.Position
+			startPos = Win.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
 			end)
 		end
 	end)
-	Top.InputChanged:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
-			dragInput = inp
+
+	TopBar.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			activeInput = input
 		end
 	end)
-	UserInputService.InputChanged:Connect(function(inp)
-		if dragging and inp == dragInput then
-			local d = inp.Position - startInput
-			Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + d.X, startPos.Y.Scale, startPos.Y.Offset + d.Y)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and input == activeInput then
+			local delta = input.Position - dragStart
+			Win.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
 		end
 	end)
 end
 
--- Тело: 3 колонки через явные координаты (без сбоев UIListLayout)
+-- Body (3 Columns)
 local Body = Instance.new("Frame")
-Body.Position = UDim2.fromOffset(0, 40)
-Body.Size = UDim2.new(1, 0, 1, -40)
+Body.Size = UDim2.new(1, 0, 1, -44)
+Body.Position = UDim2.fromOffset(0, 44)
 Body.BackgroundTransparency = 1
 Body.ZIndex = 11
-Body.Parent = Main
+Body.Parent = Win
 
-local Sidebar = Instance.new("Frame")
-Sidebar.Position = UDim2.fromScale(0, 0)
-Sidebar.Size = UDim2.new(0.24, 0, 1, 0)
-Sidebar.BackgroundColor3 = PALETTE.Sidebar
-Sidebar.BorderSizePixel = 0
-Sidebar.ZIndex = 12
-Sidebar.Parent = Body
+local LeftPane = Instance.new("Frame")
+LeftPane.Size = UDim2.new(0.24, 0, 1, 0)
+LeftPane.BackgroundColor3 = THEME.Sidebar
+LeftPane.BorderSizePixel = 0
+LeftPane.ZIndex = 12
+LeftPane.Parent = Body
 
-local Center = Instance.new("Frame")
-Center.Position = UDim2.new(0.24, 0, 0, 0)
-Center.Size = UDim2.new(0.50, 0, 1, 0)
-Center.BackgroundColor3 = PALETTE.Bg
-Center.BorderSizePixel = 0
-Center.ZIndex = 12
-Center.Parent = Body
+local CenterPane = Instance.new("Frame")
+CenterPane.Position = UDim2.fromScale(0.24, 0)
+CenterPane.Size = UDim2.new(0.50, 0, 1, 0)
+CenterPane.BackgroundColor3 = THEME.Bg
+CenterPane.BorderSizePixel = 0
+CenterPane.ZIndex = 12
+CenterPane.Parent = Body
 
-local Right = Instance.new("Frame")
-Right.Position = UDim2.new(0.74, 0, 0, 0)
-Right.Size = UDim2.new(0.26, 0, 1, 0)
-Right.BackgroundColor3 = PALETTE.Sidebar
-Right.BorderSizePixel = 0
-Right.ZIndex = 12
-Right.Parent = Body
+local RightPane = Instance.new("Frame")
+RightPane.Position = UDim2.fromScale(0.74, 0)
+RightPane.Size = UDim2.new(0.26, 0, 1, 0)
+RightPane.BackgroundColor3 = THEME.Sidebar
+RightPane.BorderSizePixel = 0
+RightPane.ZIndex = 12
+RightPane.Parent = Body
 
--- Левая панель
+-- Hairline column separators
+local Sep1 = Instance.new("Frame")
+Sep1.Size = UDim2.new(0, 1, 1, 0)
+Sep1.Position = UDim2.fromScale(0.24, 0)
+Sep1.BackgroundColor3 = THEME.White
+Sep1.BackgroundTransparency = 0.93
+Sep1.BorderSizePixel = 0
+Sep1.ZIndex = 15
+Sep1.Parent = Body
+
+local Sep2 = Instance.new("Frame")
+Sep2.Size = UDim2.new(0, 1, 1, 0)
+Sep2.Position = UDim2.fromScale(0.74, 0)
+Sep2.BackgroundColor3 = THEME.White
+Sep2.BackgroundTransparency = 0.93
+Sep2.BorderSizePixel = 0
+Sep2.ZIndex = 15
+Sep2.Parent = Body
+
+-- Left Sidebar Controls
 local SideSearch = Instance.new("TextBox")
-SideSearch.Position = UDim2.fromOffset(10, 10)
-SideSearch.Size = UDim2.new(1, -20, 0, 30)
-SideSearch.BackgroundColor3 = PALETTE.Card
-SideSearch.PlaceholderText = "Search..."
-SideSearch.PlaceholderColor3 = PALETTE.Muted
+SideSearch.Position = UDim2.fromOffset(12, 12)
+SideSearch.Size = UDim2.new(1, -24, 0, 34)
+SideSearch.BackgroundColor3 = THEME.Card
+SideSearch.PlaceholderText = "Search tabs..."
+SideSearch.PlaceholderColor3 = THEME.Muted
 SideSearch.Text = ""
-SideSearch.TextColor3 = PALETTE.Text
+SideSearch.TextColor3 = THEME.Text
 SideSearch.Font = Enum.Font.Gotham
 SideSearch.TextSize = 12
 SideSearch.ClearTextOnFocus = false
 SideSearch.ZIndex = 13
-SideSearch.Parent = Sidebar
-corner(SideSearch, 7)
+SideSearch.Parent = LeftPane
+round(SideSearch, 9)
 stroke(SideSearch, 0.88)
 
-local CatScroll = Instance.new("ScrollingFrame")
-CatScroll.Position = UDim2.fromOffset(10, 48)
-CatScroll.Size = UDim2.new(1, -20, 1, -58)
-CatScroll.BackgroundTransparency = 1
-CatScroll.ScrollBarThickness = 2
-CatScroll.CanvasSize = UDim2.fromOffset(0, 0)
-CatScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-CatScroll.ZIndex = 13
-CatScroll.Parent = Sidebar
+local NavScroll = Instance.new("ScrollingFrame")
+NavScroll.Position = UDim2.fromOffset(12, 56)
+NavScroll.Size = UDim2.new(1, -24, 1, -68)
+NavScroll.BackgroundTransparency = 1
+NavScroll.ScrollBarThickness = 2
+NavScroll.ScrollBarImageColor3 = THEME.White
+NavScroll.CanvasSize = UDim2.fromOffset(0, #CATEGORIES * 44)
+NavScroll.ZIndex = 13
+NavScroll.Parent = LeftPane
 
-local CatLayout = Instance.new("UIListLayout")
-CatLayout.Padding = UDim.fromOffset(5)
-CatLayout.Parent = CatScroll
-
--- Центр
+-- Center Controls
 local CenterTitle = Instance.new("TextLabel")
-CenterTitle.Position = UDim2.fromOffset(12, 10)
-CenterTitle.Size = UDim2.new(0.45, 0, 0, 30)
+CenterTitle.Position = UDim2.fromOffset(14, 12)
+CenterTitle.Size = UDim2.new(0.45, 0, 0, 34)
 CenterTitle.BackgroundTransparency = 1
 CenterTitle.Text = "Combat"
-CenterTitle.TextColor3 = PALETTE.Active
+CenterTitle.TextColor3 = THEME.White
 CenterTitle.TextXAlignment = Enum.TextXAlignment.Left
 CenterTitle.Font = Enum.Font.GothamBold
-CenterTitle.TextSize = 15
+CenterTitle.TextSize = 16
 CenterTitle.ZIndex = 13
-CenterTitle.Parent = Center
+CenterTitle.Parent = CenterPane
 
-local CenterSearch = Instance.new("TextBox")
-CenterSearch.AnchorPoint = Vector2.new(1, 0)
-CenterSearch.Position = UDim2.new(1, -12, 0, 10)
-CenterSearch.Size = UDim2.new(0.5, -12, 0, 30)
-CenterSearch.BackgroundColor3 = PALETTE.Card
-CenterSearch.PlaceholderText = "Filter..."
-CenterSearch.PlaceholderColor3 = PALETTE.Muted
-CenterSearch.Text = ""
-CenterSearch.TextColor3 = PALETTE.Text
-CenterSearch.Font = Enum.Font.Gotham
-CenterSearch.TextSize = 12
-CenterSearch.ClearTextOnFocus = false
-CenterSearch.ZIndex = 13
-CenterSearch.Parent = Center
-corner(CenterSearch, 7)
-stroke(CenterSearch, 0.88)
+local CenterFilter = Instance.new("TextBox")
+CenterFilter.AnchorPoint = Vector2.new(1, 0)
+CenterFilter.Position = UDim2.new(1, -14, 0, 12)
+CenterFilter.Size = UDim2.new(0.5, -14, 0, 34)
+CenterFilter.BackgroundColor3 = THEME.Card
+CenterFilter.PlaceholderText = "Filter slots..."
+CenterFilter.PlaceholderColor3 = THEME.Muted
+CenterFilter.Text = ""
+CenterFilter.TextColor3 = THEME.Text
+CenterFilter.Font = Enum.Font.Gotham
+CenterFilter.TextSize = 12
+CenterFilter.ClearTextOnFocus = false
+CenterFilter.ZIndex = 13
+CenterFilter.Parent = CenterPane
+round(CenterFilter, 9)
+stroke(CenterFilter, 0.88)
 
 local CardsScroll = Instance.new("ScrollingFrame")
-CardsScroll.Position = UDim2.fromOffset(12, 48)
-CardsScroll.Size = UDim2.new(1, -24, 1, -58)
+CardsScroll.Position = UDim2.fromOffset(14, 56)
+CardsScroll.Size = UDim2.new(1, -28, 1, -68)
 CardsScroll.BackgroundTransparency = 1
 CardsScroll.ScrollBarThickness = 3
-CardsScroll.CanvasSize = UDim2.fromOffset(0, 0)
-CardsScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+CardsScroll.ScrollBarImageColor3 = THEME.White
+CardsScroll.CanvasSize = UDim2.fromOffset(0, 300)
 CardsScroll.ZIndex = 13
-CardsScroll.Parent = Center
+CardsScroll.Parent = CenterPane
 
-local Grid = Instance.new("UIGridLayout")
-Grid.CellPadding = UDim2.fromOffset(8, 8)
-Grid.Parent = CardsScroll
+-- Right Preview Panel
+local PreviewCard = Instance.new("Frame")
+PreviewCard.Position = UDim2.fromOffset(12, 12)
+PreviewCard.Size = UDim2.new(1, -24, 1, -24)
+PreviewCard.BackgroundColor3 = THEME.Card
+PreviewCard.BorderSizePixel = 0
+PreviewCard.ZIndex = 13
+PreviewCard.Parent = RightPane
+round(PreviewCard, 12)
+stroke(PreviewCard, 0.88)
 
-local function updateGrid()
-	local w = math.max(CardsScroll.AbsoluteSize.X, 160)
-	local cols = w >= 280 and 2 or 1
-	local cw = math.floor((w - (cols - 1) * 8) / cols)
-	Grid.CellSize = UDim2.fromOffset(cw, 96)
-end
-CardsScroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(updateGrid)
-task.defer(updateGrid)
+local PreviewTag = Instance.new("TextLabel")
+PreviewTag.Position = UDim2.fromOffset(14, 14)
+PreviewTag.Size = UDim2.new(1, -28, 0, 18)
+PreviewTag.BackgroundTransparency = 1
+PreviewTag.Text = "PREVIEW"
+PreviewTag.TextColor3 = THEME.Muted
+PreviewTag.TextXAlignment = Enum.TextXAlignment.Left
+PreviewTag.Font = Enum.Font.GothamBold
+PreviewTag.TextSize = 10
+PreviewTag.ZIndex = 14
+PreviewTag.Parent = PreviewCard
 
--- Правая панель
-local PreviewBox = Instance.new("Frame")
-PreviewBox.Position = UDim2.fromOffset(10, 10)
-PreviewBox.Size = UDim2.new(1, -20, 1, -20)
-PreviewBox.BackgroundColor3 = PALETTE.Card
-PreviewBox.ZIndex = 13
-PreviewBox.Parent = Right
-corner(PreviewBox, 10)
-stroke(PreviewBox, 0.88)
+local PreviewTitle = Instance.new("TextLabel")
+PreviewTitle.Position = UDim2.fromOffset(14, 34)
+PreviewTitle.Size = UDim2.new(1, -28, 0, 26)
+PreviewTitle.BackgroundTransparency = 1
+PreviewTitle.Text = "ZELIX Slot"
+PreviewTitle.TextColor3 = THEME.White
+PreviewTitle.TextXAlignment = Enum.TextXAlignment.Left
+PreviewTitle.Font = Enum.Font.GothamBold
+PreviewTitle.TextSize = 16
+PreviewTitle.ZIndex = 14
+PreviewTitle.Parent = PreviewCard
 
-local PTitle = Instance.new("TextLabel")
-PTitle.Position = UDim2.fromOffset(12, 12)
-PTitle.Size = UDim2.new(1, -24, 0, 22)
-PTitle.BackgroundTransparency = 1
-PTitle.Text = "ZELIX Preview"
-PTitle.TextColor3 = PALETTE.Active
-PTitle.TextXAlignment = Enum.TextXAlignment.Left
-PTitle.Font = Enum.Font.GothamBold
-PTitle.TextSize = 14
-PTitle.ZIndex = 14
-PTitle.Parent = PreviewBox
+local PreviewLine = Instance.new("Frame")
+PreviewLine.Position = UDim2.fromOffset(14, 68)
+PreviewLine.Size = UDim2.new(1, -28, 0, 1)
+PreviewLine.BackgroundColor3 = THEME.White
+PreviewLine.BackgroundTransparency = 0.92
+PreviewLine.BorderSizePixel = 0
+PreviewLine.ZIndex = 14
+PreviewLine.Parent = PreviewCard
 
-local PDesc = Instance.new("TextLabel")
-PDesc.Position = UDim2.fromOffset(12, 38)
-PDesc.Size = UDim2.new(1, -24, 1, -50)
-PDesc.BackgroundTransparency = 1
-PDesc.Text = "Select any module card."
-PDesc.TextColor3 = PALETTE.Muted
-PDesc.TextWrapped = true
-PDesc.TextXAlignment = Enum.TextXAlignment.Left
-PDesc.TextYAlignment = Enum.TextYAlignment.Top
-PDesc.Font = Enum.Font.Gotham
-PDesc.TextSize = 12
-PDesc.ZIndex = 14
-PDesc.Parent = PreviewBox
+local PreviewInfo = Instance.new("TextLabel")
+PreviewInfo.Position = UDim2.fromOffset(14, 80)
+PreviewInfo.Size = UDim2.new(1, -28, 1, -94)
+PreviewInfo.BackgroundTransparency = 1
+PreviewInfo.Text = "Select any card to inspect its layout."
+PreviewInfo.TextColor3 = THEME.Muted
+PreviewInfo.TextWrapped = true
+PreviewInfo.TextXAlignment = Enum.TextXAlignment.Left
+PreviewInfo.TextYAlignment = Enum.TextYAlignment.Top
+PreviewInfo.Font = Enum.Font.Gotham
+PreviewInfo.TextSize = 12
+PreviewInfo.ZIndex = 14
+PreviewInfo.Parent = PreviewCard
 
-local currentCat = 1
-local catBtns = {}
-
-local function renderModules(idx, filter)
-	for _, ch in ipairs(CardsScroll:GetChildren()) do
-		if ch:IsA("Frame") then ch:Destroy() end
+-- State
+local toggles: { { boolean } } = {}
+for ci, cat in ipairs(CATEGORIES) do
+	toggles[ci] = {}
+	for si = 1, cat.Slots do
+		toggles[ci][si] = false
 	end
-	local cat = CATEGORIES[idx]
-	CenterTitle.Text = cat.Name
-	local q = string.lower(filter or "")
+end
 
-	for _, m in ipairs(cat.Modules) do
-		if q == "" or string.find(string.lower(m.Name), q, 1, true) then
+local activeTab = 1
+local navButtons: { TextButton } = {}
+
+local function setPreview(catName: string, slotName: string, enabled: boolean, extra: string?)
+	PreviewTitle.Text = slotName
+	local tail = extra and ("\n" .. extra) or ""
+	PreviewInfo.Text = string.format(
+		"Category: %s\nState: %s\nMode: UI Placeholder%s",
+		catName,
+		enabled and "ON" or "OFF",
+		tail
+	)
+end
+
+local function renderCards(tabIdx: number, filter: string)
+	for _, child in ipairs(CardsScroll:GetChildren()) do
+		child:Destroy()
+	end
+
+	local cat = CATEGORIES[tabIdx]
+	CenterTitle.Text = cat.Name
+	local query = string.lower(filter)
+
+	local width = math.max(CardsScroll.AbsoluteSize.X, 220)
+	local cols = width >= 270 and 2 or 1
+	local gap = 10
+	local cardW = math.floor((width - (cols - 1) * gap) / cols)
+	local cardH = 102
+
+	local shown = 0
+	for si = 1, cat.Slots do
+		local slotName = string.format("Slot %02d", si)
+		if query == "" or string.find(string.lower(slotName), query, 1, true) then
+			shown += 1
+			local idx = shown - 1
+			local row = math.floor(idx / cols)
+			local col = idx % cols
+
 			local Card = Instance.new("Frame")
-			Card.BackgroundColor3 = PALETTE.Card
+			Card.Position = UDim2.fromOffset(col * (cardW + gap), row * (cardH + gap))
+			Card.Size = UDim2.fromOffset(cardW, cardH)
+			Card.BackgroundColor3 = THEME.Card
+			Card.BorderSizePixel = 0
 			Card.ZIndex = 14
 			Card.Parent = CardsScroll
-			corner(Card, 10)
-			local st = stroke(Card, 0.88)
+			round(Card, 12)
+			local cardStroke = stroke(Card, 0.88)
 
-			local sc = Instance.new("UIScale")
-			sc.Parent = Card
+			local IconLbl = Instance.new("TextLabel")
+			IconLbl.Position = UDim2.fromOffset(12, 10)
+			IconLbl.Size = UDim2.fromOffset(22, 22)
+			IconLbl.BackgroundTransparency = 1
+			IconLbl.Text = cat.Icon
+			IconLbl.TextColor3 = THEME.White
+			IconLbl.Font = Enum.Font.GothamBold
+			IconLbl.TextSize = 14
+			IconLbl.ZIndex = 15
+			IconLbl.Parent = Card
 
 			local NameLbl = Instance.new("TextLabel")
-			NameLbl.Position = UDim2.fromOffset(10, 8)
-			NameLbl.Size = UDim2.new(1, -40, 0, 20)
+			NameLbl.Position = UDim2.fromOffset(36, 10)
+			NameLbl.Size = UDim2.new(1, -72, 0, 22)
 			NameLbl.BackgroundTransparency = 1
-			NameLbl.Text = cat.Icon .. " " .. m.Name
-			NameLbl.TextColor3 = PALETTE.Text
+			NameLbl.Text = slotName
+			NameLbl.TextColor3 = THEME.Text
 			NameLbl.TextXAlignment = Enum.TextXAlignment.Left
 			NameLbl.Font = Enum.Font.GothamSemiBold
-			NameLbl.TextSize = 12
+			NameLbl.TextSize = 13
 			NameLbl.ZIndex = 15
 			NameLbl.Parent = Card
 
-			local More = Instance.new("TextButton")
-			More.AnchorPoint = Vector2.new(1, 0)
-			More.Position = UDim2.new(1, -8, 0, 8)
-			More.Size = UDim2.fromOffset(24, 20)
-			More.BackgroundTransparency = 1
-			More.Text = "•••"
-			More.TextColor3 = PALETTE.Muted
-			More.Font = Enum.Font.GothamBold
-			More.TextSize = 11
-			More.ZIndex = 16
-			More.Parent = Card
+			local DotsBtn = Instance.new("TextButton")
+			DotsBtn.AnchorPoint = Vector2.new(1, 0)
+			DotsBtn.Position = UDim2.new(1, -10, 0, 10)
+			DotsBtn.Size = UDim2.fromOffset(26, 22)
+			DotsBtn.BackgroundTransparency = 1
+			DotsBtn.Text = "•••"
+			DotsBtn.TextColor3 = THEME.Muted
+			DotsBtn.Font = Enum.Font.GothamBold
+			DotsBtn.TextSize = 11
+			DotsBtn.AutoButtonColor = false
+			DotsBtn.ZIndex = 16
+			DotsBtn.Parent = Card
 
 			local DescLbl = Instance.new("TextLabel")
-			DescLbl.Position = UDim2.fromOffset(10, 30)
-			DescLbl.Size = UDim2.new(1, -20, 0, 26)
+			DescLbl.Position = UDim2.fromOffset(12, 36)
+			DescLbl.Size = UDim2.new(1, -24, 0, 24)
 			DescLbl.BackgroundTransparency = 1
-			DescLbl.Text = m.Desc
-			DescLbl.TextColor3 = PALETTE.Muted
+			DescLbl.Text = "Empty module container"
+			DescLbl.TextColor3 = THEME.Muted
 			DescLbl.TextXAlignment = Enum.TextXAlignment.Left
 			DescLbl.Font = Enum.Font.Gotham
 			DescLbl.TextSize = 11
@@ -411,119 +496,160 @@ local function renderModules(idx, filter)
 
 			local Track = Instance.new("TextButton")
 			Track.AnchorPoint = Vector2.new(1, 1)
-			Track.Position = UDim2.new(1, -10, 1, -10)
-			Track.Size = UDim2.fromOffset(40, 22)
-			Track.BackgroundColor3 = m.Enabled and PALETTE.Active or PALETTE.Off
+			Track.Position = UDim2.new(1, -12, 1, -12)
+			Track.Size = UDim2.fromOffset(44, 24)
+			Track.BackgroundColor3 = toggles[tabIdx][si] and THEME.White or THEME.Off
 			Track.Text = ""
+			Track.AutoButtonColor = false
 			Track.ZIndex = 16
 			Track.Parent = Card
-			corner(Track, 11)
+			round(Track, 12)
 
 			local Knob = Instance.new("Frame")
-			Knob.Size = UDim2.fromOffset(18, 18)
-			Knob.Position = m.Enabled and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2)
-			Knob.BackgroundColor3 = m.Enabled and PALETTE.Dark or PALETTE.Muted
+			Knob.Size = UDim2.fromOffset(20, 20)
+			Knob.Position = toggles[tabIdx][si] and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2)
+			Knob.BackgroundColor3 = toggles[tabIdx][si] and THEME.Ink or THEME.Muted
 			Knob.ZIndex = 17
 			Knob.Parent = Track
-			corner(Knob, 9)
+			round(Knob, 10)
 
-			local function syncPreview()
-				PTitle.Text = m.Name
-				PDesc.Text = string.format("Category: %s\nState: %s\n%s", cat.Name, m.Enabled and "ON" or "OFF", m.Desc)
+			local SelectHit = Instance.new("TextButton")
+			SelectHit.Size = UDim2.new(1, -64, 1, -34)
+			SelectHit.Position = UDim2.fromOffset(0, 34)
+			SelectHit.BackgroundTransparency = 1
+			SelectHit.Text = ""
+			SelectHit.AutoButtonColor = false
+			SelectHit.ZIndex = 15
+			SelectHit.Parent = Card
+
+			local function syncSwitch()
+				local state = toggles[tabIdx][si]
+				tween(Track, 0.16, { BackgroundColor3 = state and THEME.White or THEME.Off })
+				tween(Knob, 0.16, {
+					Position = state and UDim2.fromOffset(22, 2) or UDim2.fromOffset(2, 2),
+					BackgroundColor3 = state and THEME.Ink or THEME.Muted,
+				})
 			end
 
 			Track.MouseButton1Click:Connect(function()
-				m.Enabled = not m.Enabled
-				tw(Track, 0.16, { BackgroundColor3 = m.Enabled and PALETTE.Active or PALETTE.Off })
-				tw(Knob, 0.16, {
-					Position = m.Enabled and UDim2.fromOffset(20, 2) or UDim2.fromOffset(2, 2),
-					BackgroundColor3 = m.Enabled and PALETTE.Dark or PALETTE.Muted,
-				})
-				syncPreview()
+				toggles[tabIdx][si] = not toggles[tabIdx][si]
+				syncSwitch()
+				setPreview(cat.Name, slotName, toggles[tabIdx][si])
 			end)
 
-			More.MouseButton1Click:Connect(function()
-				syncPreview()
-				PDesc.Text = PDesc.Text .. "\nOptions: Placeholder"
+			SelectHit.MouseButton1Click:Connect(function()
+				setPreview(cat.Name, slotName, toggles[tabIdx][si])
 			end)
 
-			Card.InputBegan:Connect(function(inp)
-				if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
-					tw(sc, 0.15, { Scale = 1.02 })
-					tw(Card, 0.15, { BackgroundColor3 = PALETTE.CardHover })
-					st.Transparency = 0.65
-					syncPreview()
+			DotsBtn.MouseButton1Click:Connect(function()
+				setPreview(cat.Name, slotName, toggles[tabIdx][si], "Options: Empty")
+			end)
+
+			Card.InputBegan:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+					tween(Card, 0.14, { BackgroundColor3 = THEME.CardHover })
+					tween(cardStroke, 0.14, { Transparency = 0.65 })
 				end
 			end)
-			Card.InputEnded:Connect(function(inp)
-				if inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch then
-					tw(sc, 0.15, { Scale = 1 })
-					tw(Card, 0.15, { BackgroundColor3 = PALETTE.Card })
-					st.Transparency = 0.88
+
+			Card.InputEnded:Connect(function(input)
+				if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+					tween(Card, 0.14, { BackgroundColor3 = THEME.Card })
+					tween(cardStroke, 0.14, { Transparency = 0.88 })
 				end
 			end)
 		end
 	end
+
+	local rows = math.max(math.ceil(shown / cols), 1)
+	CardsScroll.CanvasSize = UDim2.fromOffset(0, rows * (cardH + gap) + 10)
 end
 
-local function selectCat(i)
-	currentCat = i
-	for idx, b in ipairs(catBtns) do
-		local active = (idx == i)
-		b.BackgroundColor3 = active and PALETTE.Active or PALETTE.Sidebar
-		b.TextColor3 = active and PALETTE.Dark or PALETTE.Muted
+local function selectTab(idx: number)
+	activeTab = idx
+	for i, btn in ipairs(navButtons) do
+		local selected = (i == idx)
+		tween(btn, 0.16, {
+			BackgroundColor3 = selected and THEME.White or THEME.Sidebar,
+			TextColor3 = selected and THEME.Ink or THEME.Muted,
+		})
 	end
-	renderModules(i, CenterSearch.Text)
+	renderCards(idx, CenterFilter.Text)
 end
 
 for i, cat in ipairs(CATEGORIES) do
-	local b = Instance.new("TextButton")
-	b.Size = UDim2.new(1, 0, 0, 34)
-	b.BackgroundColor3 = PALETTE.Sidebar
-	b.Text = "  " .. cat.Icon .. "  " .. cat.Name
-	b.TextColor3 = PALETTE.Muted
-	b.TextXAlignment = Enum.TextXAlignment.Left
-	b.Font = Enum.Font.GothamSemiBold
-	b.TextSize = 12
-	b.ZIndex = 14
-	b.Parent = CatScroll
-	corner(b, 8)
-	b.MouseButton1Click:Connect(function() selectCat(i) end)
-	catBtns[i] = b
+	local Btn = Instance.new("TextButton")
+	Btn.Position = UDim2.fromOffset(0, (i - 1) * 42)
+	Btn.Size = UDim2.new(1, 0, 0, 36)
+	Btn.BackgroundColor3 = THEME.Sidebar
+	Btn.Text = "   " .. cat.Icon .. "   " .. cat.Name
+	Btn.TextColor3 = THEME.Muted
+	Btn.TextXAlignment = Enum.TextXAlignment.Left
+	Btn.Font = Enum.Font.GothamSemiBold
+	Btn.TextSize = 13
+	Btn.AutoButtonColor = false
+	Btn.ZIndex = 14
+	Btn.Parent = NavScroll
+	round(Btn, 9)
+
+	Btn.MouseButton1Click:Connect(function()
+		selectTab(i)
+	end)
+	navButtons[i] = Btn
 end
 
 SideSearch:GetPropertyChangedSignal("Text"):Connect(function()
 	local q = string.lower(SideSearch.Text)
+	local visible = 0
 	for i, cat in ipairs(CATEGORIES) do
-		catBtns[i].Visible = (q == "" or string.find(string.lower(cat.Name), q, 1, true) ~= nil)
+		local match = (q == "" or string.find(string.lower(cat.Name), q, 1, true) ~= nil)
+		navButtons[i].Visible = match
+		if match then
+			navButtons[i].Position = UDim2.fromOffset(0, visible * 42)
+			visible += 1
+		end
 	end
+	NavScroll.CanvasSize = UDim2.fromOffset(0, math.max(visible * 42, 1))
 end)
 
-CenterSearch:GetPropertyChangedSignal("Text"):Connect(function()
-	renderModules(currentCat, CenterSearch.Text)
+CenterFilter:GetPropertyChangedSignal("Text"):Connect(function()
+	renderCards(activeTab, CenterFilter.Text)
 end)
 
-local open = true
-local function setOpen(state)
-	open = state
-	if open then
-		Main.Visible = true
-		MainScale.Scale = 0.92
-		tw(MainScale, 0.22, { Scale = (workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize.X < 680) and 0.9 or 1 })
+CardsScroll:GetPropertyChangedSignal("AbsoluteSize"):Connect(function()
+	renderCards(activeTab, CenterFilter.Text)
+end)
+
+local isOpen = true
+local function setOpen(state: boolean)
+	isOpen = state
+	if isOpen then
+		Win.Visible = true
+		Win.Position = UDim2.fromScale(0.5, 0.56)
+		tween(Win, 0.24, { Position = UDim2.fromScale(0.5, 0.52) })
+		tween(winStroke, 0.24, { Transparency = 0.84 })
 	else
-		local t = tw(MainScale, 0.18, { Scale = 0.92 })
+		local t = tween(Win, 0.18, { Position = UDim2.fromScale(0.5, 0.56) })
 		t.Completed:Connect(function()
-			if not open then Main.Visible = false end
+			if not isOpen then
+				Win.Visible = false
+			end
 		end)
 	end
 end
 
-Close.MouseButton1Click:Connect(function() setOpen(false) end)
-Pill.MouseButton1Click:Connect(function() setOpen(not open) end)
-UserInputService.InputBegan:Connect(function(inp, gp)
-	if not gp and inp.KeyCode == Enum.KeyCode.RightShift then
-		setOpen(not open)
+CloseBtn.MouseButton1Click:Connect(function()
+	setOpen(false)
+end)
+
+ToggleBtn.MouseButton1Click:Connect(function()
+	setOpen(not isOpen)
+end)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+	if not gameProcessed and input.KeyCode == Enum.KeyCode.RightShift then
+		setOpen(not isOpen)
 	end
 end)
 
-selectCat(1)
+selectTab(1)
