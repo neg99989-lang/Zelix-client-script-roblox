@@ -1,83 +1,94 @@
---// ZELIX UI
---// Black & White Edition
+--// ZELIX UI - BLACK & WHITE
+--// Version 1.1
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
-local CoreGui = game:GetService("CoreGui")
 
 local Player = Players.LocalPlayer
+local PlayerGui = Player:WaitForChild("PlayerGui")
+
+local Old = PlayerGui:FindFirstChild("Zelix")
+if Old then Old:Destroy() end
 
 local GUI = Instance.new("ScreenGui")
 GUI.Name = "Zelix"
 GUI.ResetOnSpawn = false
 GUI.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-
-local success = pcall(function()
-    GUI.Parent = gethui()
-end)
-
-if not success then
-    GUI.Parent = CoreGui
-end
+GUI.Parent = PlayerGui
 
 local Theme = {
     Background = Color3.fromRGB(10, 10, 10),
     Sidebar = Color3.fromRGB(15, 15, 15),
-    Panel = Color3.fromRGB(20, 20, 20),
-    Card = Color3.fromRGB(25, 25, 25),
+    Card = Color3.fromRGB(23, 23, 23),
     Hover = Color3.fromRGB(38, 38, 38),
     White = Color3.fromRGB(245, 245, 245),
-    Gray = Color3.fromRGB(145, 145, 145),
-    DarkGray = Color3.fromRGB(65, 65, 65),
-    Black = Color3.fromRGB(0, 0, 0)
+    Gray = Color3.fromRGB(135, 135, 135),
+    Dark = Color3.fromRGB(55, 55, 55)
 }
 
-local function Create(class, properties, parent)
-    local object = Instance.new(class)
-
-    for property, value in pairs(properties) do
-        object[property] = value
+local function New(class, props, parent)
+    local obj = Instance.new(class)
+    for k, v in pairs(props) do
+        obj[k] = v
     end
-
-    object.Parent = parent
-    return object
+    obj.Parent = parent
+    return obj
 end
 
-local function Corner(parent, radius)
-    return Create("UICorner", {
-        CornerRadius = UDim.new(0, radius or 8)
-    }, parent)
+local function Round(obj, radius)
+    New("UICorner", {
+        CornerRadius = UDim.new(0, radius)
+    }, obj)
 end
 
-local function Stroke(parent, transparency)
-    return Create("UIStroke", {
-        Color = Theme.White,
-        Thickness = 1,
-        Transparency = transparency or 0.9
-    }, parent)
-end
-
-local function Tween(object, properties, duration)
+local function Animate(obj, props, time)
     TweenService:Create(
-        object,
-        TweenInfo.new(duration or 0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
-        properties
+        obj,
+        TweenInfo.new(time or 0.2, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+        props
     ):Play()
 end
 
 -- MAIN WINDOW
 
-local Main = Create("Frame", {
+local Main = New("Frame", {
     Name = "Main",
-    Size = UDim2.fromOffset(790, 455),
-    Position = UDim2.new(0.5, -395, 0.5, -227),
+    Size = UDim2.fromOffset(650, 390),
+    Position = UDim2.new(0.5, -325, 0.5, -195),
     BackgroundColor3 = Theme.Background,
     BorderSizePixel = 0
 }, GUI)
 
-Corner(Main, 12)
-Stroke(Main, 0.75)
+Round(Main, 14)
+
+New("UIStroke", {
+    Color = Color3.fromRGB(45, 45, 45),
+    Thickness = 1,
+    Transparency = 0.4
+}, Main)
+
+-- RESPONSIVE SIZE
+
+local Scale = New("UIScale", {
+    Scale = 1
+}, Main)
+
+local function UpdateScale()
+    local camera = workspace.CurrentCamera
+    if not camera then return end
+
+    local viewport = camera.ViewportSize
+    Scale.Scale = math.min(
+        1,
+        viewport.X / 690,
+        viewport.Y / 430
+    )
+end
+
+UpdateScale()
+
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateScale)
 
 -- DRAGGING
 
@@ -85,8 +96,16 @@ local dragging = false
 local dragStart
 local startPosition
 
-Main.InputBegan:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+local DragArea = New("Frame", {
+    Size = UDim2.new(1, -160, 0, 55),
+    Position = UDim2.fromOffset(160, 0),
+    BackgroundTransparency = 1
+}, Main)
+
+DragArea.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
+
         dragging = true
         dragStart = input.Position
         startPosition = Main.Position
@@ -94,7 +113,11 @@ Main.InputBegan:Connect(function(input)
 end)
 
 UserInputService.InputChanged:Connect(function(input)
-    if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+    ) then
+
         local delta = input.Position - dragStart
 
         Main.Position = UDim2.new(
@@ -107,79 +130,79 @@ UserInputService.InputChanged:Connect(function(input)
 end)
 
 UserInputService.InputEnded:Connect(function(input)
-    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+        or input.UserInputType == Enum.UserInputType.Touch then
         dragging = false
     end
 end)
 
 -- SIDEBAR
 
-local Sidebar = Create("Frame", {
-    Size = UDim2.new(0, 155, 1, 0),
+local Sidebar = New("Frame", {
+    Size = UDim2.new(0, 140, 1, 0),
     BackgroundColor3 = Theme.Sidebar,
     BorderSizePixel = 0
 }, Main)
 
-Corner(Sidebar, 12)
+Round(Sidebar, 14)
 
-Create("Frame", {
-    Size = UDim2.new(0, 12, 1, 0),
-    Position = UDim2.new(1, -12, 0, 0),
+New("Frame", {
+    Size = UDim2.new(0, 14, 1, 0),
+    Position = UDim2.new(1, -14, 0, 0),
     BackgroundColor3 = Theme.Sidebar,
     BorderSizePixel = 0
 }, Sidebar)
 
-local Logo = Create("TextLabel", {
-    Size = UDim2.new(1, -20, 0, 45),
+-- LOGO
+
+New("TextLabel", {
+    Size = UDim2.new(1, -20, 0, 38),
     Position = UDim2.fromOffset(15, 12),
     BackgroundTransparency = 1,
     Text = "✦  ZELIX",
     TextColor3 = Theme.White,
     Font = Enum.Font.GothamBold,
-    TextSize = 21,
+    TextSize = 20,
     TextXAlignment = Enum.TextXAlignment.Left
 }, Sidebar)
 
-local Version = Create("TextLabel", {
-    Size = UDim2.new(1, -25, 0, 18),
-    Position = UDim2.fromOffset(16, 48),
+New("TextLabel", {
+    Size = UDim2.new(1, -20, 0, 15),
+    Position = UDim2.fromOffset(16, 44),
     BackgroundTransparency = 1,
-    Text = "CLIENT  •  v1.0",
+    Text = "CLIENT  •  V1.1",
     TextColor3 = Theme.Gray,
     Font = Enum.Font.Gotham,
     TextSize = 9,
     TextXAlignment = Enum.TextXAlignment.Left
 }, Sidebar)
 
-local Navigation = Create("Frame", {
-    Size = UDim2.new(1, -20, 0, 220),
-    Position = UDim2.fromOffset(10, 95),
+-- NAVIGATION
+
+local Navigation = New("Frame", {
+    Size = UDim2.new(1, -18, 0, 240),
+    Position = UDim2.fromOffset(9, 90),
     BackgroundTransparency = 1
 }, Sidebar)
 
-Create("UIListLayout", {
-    Padding = UDim.new(0, 7),
+New("UIListLayout", {
+    Padding = UDim.new(0, 8),
     SortOrder = Enum.SortOrder.LayoutOrder
 }, Navigation)
 
 -- CONTENT
 
-local Content = Create("Frame", {
-    Size = UDim2.new(1, -170, 1, -20),
-    Position = UDim2.fromOffset(160, 10),
+local Content = New("Frame", {
+    Size = UDim2.new(1, -155, 1, -15),
+    Position = UDim2.fromOffset(150, 8),
     BackgroundTransparency = 1
 }, Main)
 
--- TOP BAR
+-- SEARCH
 
-local Topbar = Create("Frame", {
-    Size = UDim2.new(1, 0, 0, 47),
-    BackgroundTransparency = 1
-}, Content)
-
-local Search = Create("TextBox", {
-    Size = UDim2.fromOffset(205, 32),
-    Position = UDim2.fromOffset(5, 7),
+local Search = New("TextBox", {
+    Size = UDim2.fromOffset(215, 34),
+    Position = UDim2.fromOffset(5, 5),
     BackgroundColor3 = Theme.Card,
     PlaceholderText = "⌕  Search...",
     PlaceholderColor3 = Theme.Gray,
@@ -189,455 +212,247 @@ local Search = Create("TextBox", {
     TextSize = 12,
     ClearTextOnFocus = false,
     BorderSizePixel = 0
-}, Topbar)
+}, Content)
 
-Corner(Search, 7)
-Stroke(Search, 0.9)
+Round(Search, 10)
 
-local UserLabel = Create("TextLabel", {
-    Size = UDim2.fromOffset(145, 32),
-    Position = UDim2.new(1, -150, 0, 7),
+-- USER
+
+New("TextLabel", {
+    Size = UDim2.fromOffset(115, 34),
+    Position = UDim2.new(1, -145, 0, 5),
     BackgroundTransparency = 1,
     Text = Player.DisplayName,
     TextColor3 = Theme.White,
     Font = Enum.Font.GothamMedium,
     TextSize = 12,
     TextXAlignment = Enum.TextXAlignment.Right
-}, Topbar)
-
--- PAGE TITLE
-
-local PageTitle = Create("TextLabel", {
-    Size = UDim2.new(1, -10, 0, 30),
-    Position = UDim2.fromOffset(5, 52),
-    BackgroundTransparency = 1,
-    Text = "Modules / Visuals",
-    TextColor3 = Theme.White,
-    Font = Enum.Font.GothamBold,
-    TextSize = 16,
-    TextXAlignment = Enum.TextXAlignment.Left
 }, Content)
-
-local PageDescription = Create("TextLabel", {
-    Size = UDim2.new(1, -10, 0, 20),
-    Position = UDim2.fromOffset(5, 78),
-    BackgroundTransparency = 1,
-    Text = "Customize your Zelix experience.",
-    TextColor3 = Theme.Gray,
-    Font = Enum.Font.Gotham,
-    TextSize = 10,
-    TextXAlignment = Enum.TextXAlignment.Left
-}, Content)
-
--- MODULE CONTAINER
-
-local ModuleContainer = Create("ScrollingFrame", {
-    Size = UDim2.new(1, -175, 1, -135),
-    Position = UDim2.fromOffset(5, 110),
-    BackgroundTransparency = 1,
-    BorderSizePixel = 0,
-    ScrollBarThickness = 2,
-    ScrollBarImageColor3 = Theme.Gray,
-    CanvasSize = UDim2.new(0, 0, 0, 0)
-}, Content)
-
-local Grid = Create("UIGridLayout", {
-    CellSize = UDim2.new(0.5, -7, 0, 72),
-    CellPadding = UDim2.fromOffset(10, 9),
-    SortOrder = Enum.SortOrder.LayoutOrder
-}, ModuleContainer)
-
-Grid:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
-    ModuleContainer.CanvasSize = UDim2.fromOffset(0, Grid.AbsoluteContentSize.Y + 10)
-end)
-
--- PREVIEW PANEL
-
-local Preview = Create("Frame", {
-    Size = UDim2.new(0, 160, 1, -135),
-    Position = UDim2.new(1, -165, 0, 110),
-    BackgroundColor3 = Theme.Panel,
-    BorderSizePixel = 0
-}, Content)
-
-Corner(Preview, 9)
-Stroke(Preview, 0.9)
-
-Create("TextLabel", {
-    Size = UDim2.new(1, -15, 0, 28),
-    Position = UDim2.fromOffset(10, 5),
-    BackgroundTransparency = 1,
-    Text = "PREVIEW",
-    TextColor3 = Theme.White,
-    Font = Enum.Font.GothamBold,
-    TextSize = 12,
-    TextXAlignment = Enum.TextXAlignment.Left
-}, Preview)
-
-local Avatar = Create("ViewportFrame", {
-    Size = UDim2.new(1, -15, 1, -75),
-    Position = UDim2.fromOffset(7, 38),
-    BackgroundColor3 = Theme.Card,
-    BorderSizePixel = 0,
-    Ambient = Color3.fromRGB(180, 180, 180),
-    LightColor = Theme.White,
-    LightDirection = Vector3.new(-1, -1, -1)
-}, Preview)
-
-Corner(Avatar, 7)
-
-local AvatarText = Create("TextLabel", {
-    Size = UDim2.new(1, -10, 0, 25),
-    Position = UDim2.new(0, 5, 1, -30),
-    BackgroundTransparency = 1,
-    Text = Player.DisplayName,
-    TextColor3 = Theme.Gray,
-    Font = Enum.Font.Gotham,
-    TextSize = 10
-}, Preview)
-
-task.spawn(function()
-    local character = Player.Character or Player.CharacterAdded:Wait()
-    local clone = character:Clone()
-
-    for _, item in ipairs(clone:GetDescendants()) do
-        if item:IsA("Script") or item:IsA("LocalScript") then
-            item:Destroy()
-        end
-    end
-
-    clone.Parent = Avatar
-
-    local camera = Instance.new("Camera")
-    camera.Parent = Avatar
-    Avatar.CurrentCamera = camera
-
-    local root = clone:FindFirstChild("HumanoidRootPart")
-
-    if root then
-        clone:PivotTo(CFrame.new(0, 0, 0))
-        camera.CFrame = CFrame.lookAt(
-            Vector3.new(0, 2, -7),
-            Vector3.new(0, 2, 0)
-        )
-    end
-end)
-
--- MODULES
-
-local Modules = {
-    Visuals = {
-        {"✧", "Constellation", "Decorative visual settings"},
-        {"◈", "Fog", "Customize the interface preview"},
-        {"◉", "Custom Sky", "Visual customization"},
-        {"✦", "Shaders", "Visual effects settings"},
-        {"◎", "Auras", "Personalization options"},
-        {"▣", "Back", "Background customization"},
-        {"◇", "Bottom", "Additional visual settings"}
-    },
-
-    Misc = {
-        {"⌘", "Animations", "Interface animations"},
-        {"◈", "Particles", "Decorative particles"},
-        {"✧", "Interface", "Interface customization"},
-        {"◎", "Effects", "Additional effects"}
-    },
-
-    Settings = {
-        {"⚙", "UI Animations", "Enable interface animations"},
-        {"◐", "Dark Theme", "Black and white appearance"},
-        {"⌕", "Search", "Module search settings"},
-        {"◇", "Notifications", "Interface notifications"}
-    }
-}
-
-local CurrentTab = "Visuals"
-local ActiveModules = {}
-
-local function CreateModule(data, order)
-    local icon, name, description = unpack(data)
-
-    local Card = Create("Frame", {
-        Name = name,
-        BackgroundColor3 = Theme.Card,
-        BorderSizePixel = 0,
-        LayoutOrder = order
-    }, ModuleContainer)
-
-    Corner(Card, 8)
-    Stroke(Card, 0.94)
-
-    local Icon = Create("TextLabel", {
-        Size = UDim2.fromOffset(25, 25),
-        Position = UDim2.fromOffset(10, 9),
-        BackgroundTransparency = 1,
-        Text = icon,
-        TextColor3 = Theme.White,
-        Font = Enum.Font.GothamBold,
-        TextSize = 16
-    }, Card)
-
-    local Title = Create("TextLabel", {
-        Size = UDim2.new(1, -100, 0, 20),
-        Position = UDim2.fromOffset(38, 8),
-        BackgroundTransparency = 1,
-        Text = name,
-        TextColor3 = Theme.White,
-        Font = Enum.Font.GothamBold,
-        TextSize = 11,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, Card)
-
-    local Description = Create("TextLabel", {
-        Size = UDim2.new(1, -15, 0, 28),
-        Position = UDim2.fromOffset(10, 36),
-        BackgroundTransparency = 1,
-        Text = description,
-        TextColor3 = Theme.Gray,
-        Font = Enum.Font.Gotham,
-        TextSize = 9,
-        TextWrapped = true,
-        TextXAlignment = Enum.TextXAlignment.Left,
-        TextYAlignment = Enum.TextYAlignment.Top
-    }, Card)
-
-    local Toggle = Create("TextButton", {
-        Size = UDim2.fromOffset(32, 17),
-        Position = UDim2.new(1, -43, 0, 12),
-        BackgroundColor3 = Theme.DarkGray,
-        Text = "",
-        AutoButtonColor = false,
-        BorderSizePixel = 0
-    }, Card)
-
-    Corner(Toggle, 20)
-
-    local Circle = Create("Frame", {
-        Size = UDim2.fromOffset(11, 11),
-        Position = UDim2.fromOffset(3, 3),
-        BackgroundColor3 = Theme.White,
-        BorderSizePixel = 0
-    }, Toggle)
-
-    Corner(Circle, 20)
-
-    local More = Create("TextButton", {
-        Size = UDim2.fromOffset(22, 22),
-        Position = UDim2.new(1, -68, 0, 9),
-        BackgroundTransparency = 1,
-        Text = "⋮",
-        TextColor3 = Theme.Gray,
-        Font = Enum.Font.GothamBold,
-        TextSize = 16,
-        AutoButtonColor = false
-    }, Card)
-
-    ActiveModules[name] = false
-
-    local function UpdateToggle(state)
-        ActiveModules[name] = state
-
-        Tween(Toggle, {
-            BackgroundColor3 = state and Theme.White or Theme.DarkGray
-        })
-
-        Tween(Circle, {
-            Position = state
-                and UDim2.new(1, -14, 0, 3)
-                or UDim2.fromOffset(3, 3),
-            BackgroundColor3 = state and Theme.Black or Theme.White
-        })
-
-        Tween(Card, {
-            BackgroundColor3 = state and Theme.Hover or Theme.Card
-        })
-    end
-
-    Toggle.MouseButton1Click:Connect(function()
-        UpdateToggle(not ActiveModules[name])
-    end)
-
-    More.MouseButton1Click:Connect(function()
-        Tween(Card, {BackgroundColor3 = Theme.Hover})
-        task.wait(0.15)
-        Tween(Card, {BackgroundColor3 = ActiveModules[name] and Theme.Hover or Theme.Card})
-    end)
-
-    Card.MouseEnter:Connect(function()
-        Tween(Card, {BackgroundColor3 = Theme.Hover})
-    end)
-
-    Card.MouseLeave:Connect(function()
-        Tween(Card, {
-            BackgroundColor3 = ActiveModules[name] and Theme.Hover or Theme.Card
-        })
-    end)
-
-    return Card
-end
-
--- NAVIGATION
-
-local function ClearModules()
-    for _, child in ipairs(ModuleContainer:GetChildren()) do
-        if child:IsA("Frame") then
-            child:Destroy()
-        end
-    end
-end
-
-local function LoadTab(tab)
-    CurrentTab = tab
-
-    PageTitle.Text = "Modules / " .. tab
-    PageDescription.Text = "Customize your Zelix experience."
-
-    ClearModules()
-
-    for index, moduleData in ipairs(Modules[tab]) do
-        CreateModule(moduleData, index)
-    end
-
-    Search.Text = ""
-end
-
-local function CreateNavButton(name, icon, order)
-    local Button = Create("TextButton", {
-        Size = UDim2.new(1, 0, 0, 34),
-        BackgroundColor3 = Theme.Sidebar,
-        Text = "",
-        AutoButtonColor = false,
-        LayoutOrder = order
-    }, Navigation)
-
-    Corner(Button, 6)
-
-    local Icon = Create("TextLabel", {
-        Size = UDim2.fromOffset(25, 34),
-        Position = UDim2.fromOffset(8, 0),
-        BackgroundTransparency = 1,
-        Text = icon,
-        TextColor3 = Theme.Gray,
-        Font = Enum.Font.GothamBold,
-        TextSize = 14
-    }, Button)
-
-    local Label = Create("TextLabel", {
-        Size = UDim2.new(1, -42, 1, 0),
-        Position = UDim2.fromOffset(38, 0),
-        BackgroundTransparency = 1,
-        Text = name,
-        TextColor3 = Theme.Gray,
-        Font = Enum.Font.GothamMedium,
-        TextSize = 11,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, Button)
-
-    Button.MouseButton1Click:Connect(function()
-        LoadTab(name)
-
-        for _, child in ipairs(Navigation:GetChildren()) do
-            if child:IsA("TextButton") then
-                Tween(child, {BackgroundColor3 = Theme.Sidebar})
-                for _, element in ipairs(child:GetChildren()) do
-                    if element:IsA("TextLabel") then
-                        Tween(element, {TextColor3 = Theme.Gray})
-                    end
-                end
-            end
-        end
-
-        Tween(Button, {BackgroundColor3 = Theme.Hover})
-        Tween(Icon, {TextColor3 = Theme.White})
-        Tween(Label, {TextColor3 = Theme.White})
-    end)
-
-    return Button
-end
-
-CreateNavButton("Visuals", "✧", 1)
-CreateNavButton("Misc", "◈", 2)
-CreateNavButton("Settings", "⚙", 3)
-
--- SEARCH
-
-Search:GetPropertyChangedSignal("Text"):Connect(function()
-    local query = string.lower(Search.Text)
-
-    for _, card in ipairs(ModuleContainer:GetChildren()) do
-        if card:IsA("Frame") then
-            card.Visible = string.find(
-                string.lower(card.Name),
-                query,
-                1,
-                true
-            ) ~= nil
-        end
-    end
-end)
-
--- BOTTOM SIDEBAR
-
-Create("Frame", {
-    Size = UDim2.new(1, -20, 0, 1),
-    Position = UDim2.new(0, 10, 1, -55),
-    BackgroundColor3 = Theme.DarkGray,
-    BackgroundTransparency = 0.65,
-    BorderSizePixel = 0
-}, Sidebar)
-
-Create("TextLabel", {
-    Size = UDim2.new(1, -20, 0, 35),
-    Position = UDim2.new(0, 10, 1, -45),
-    BackgroundTransparency = 1,
-    Text = "ZELIX CLIENT\nBlack & White Edition",
-    TextColor3 = Theme.Gray,
-    Font = Enum.Font.Gotham,
-    TextSize = 9,
-    TextXAlignment = Enum.TextXAlignment.Left
-}, Sidebar)
 
 -- CLOSE BUTTON
 
-local Close = Create("TextButton", {
-    Size = UDim2.fromOffset(25, 25),
-    Position = UDim2.new(1, -30, 0, 5),
+local Close = New("TextButton", {
+    Size = UDim2.fromOffset(30, 30),
+    Position = UDim2.new(1, -36, 0, 7),
     BackgroundColor3 = Theme.Card,
     Text = "×",
     TextColor3 = Theme.White,
     Font = Enum.Font.GothamBold,
-    TextSize = 17,
+    TextSize = 19,
     AutoButtonColor = false
-}, Topbar)
+}, Content)
 
-Corner(Close, 6)
+Round(Close, 10)
 
-Close.MouseButton1Click:Connect(function()
-    Tween(Main, {
-        Size = UDim2.fromOffset(0, 0),
-        BackgroundTransparency = 1
+-- MINIMIZE BUTTON
+
+local Minimize = New("TextButton", {
+    Size = UDim2.fromOffset(30, 30),
+    Position = UDim2.new(1, -72, 0, 7),
+    BackgroundColor3 = Theme.Card,
+    Text = "−",
+    TextColor3 = Theme.White,
+    Font = Enum.Font.GothamBold,
+    TextSize = 20,
+    AutoButtonColor = false
+}, Content)
+
+Round(Minimize, 10)
+
+-- PAGE TITLE
+
+local PageTitle = New("TextLabel", {
+    Size = UDim2.new(1, -10, 0, 30),
+    Position = UDim2.fromOffset(5, 65),
+    BackgroundTransparency = 1,
+    Text = "Combat",
+    TextColor3 = Theme.White,
+    Font = Enum.Font.GothamBold,
+    TextSize = 18,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, Content)
+
+local PageDescription = New("TextLabel", {
+    Size = UDim2.new(1, -10, 0, 20),
+    Position = UDim2.fromOffset(5, 94),
+    BackgroundTransparency = 1,
+    Text = "Zelix Client / Combat",
+    TextColor3 = Theme.Gray,
+    Font = Enum.Font.Gotham,
+    TextSize = 11,
+    TextXAlignment = Enum.TextXAlignment.Left
+}, Content)
+
+-- EMPTY MODULE AREA
+
+local ModuleArea = New("Frame", {
+    Size = UDim2.new(1, -10, 1, -135),
+    Position = UDim2.fromOffset(5, 125),
+    BackgroundColor3 = Theme.Card,
+    BackgroundTransparency = 0.45,
+    BorderSizePixel = 0
+}, Content)
+
+Round(ModuleArea, 12)
+
+-- TABS
+
+local Tabs = {
+    {Name = "Combat", Icon = "⚔"},
+    {Name = "Visual", Icon = "◈"},
+    {Name = "Player", Icon = "◎"},
+    {Name = "World", Icon = "◇"},
+    {Name = "Settings", Icon = "⚙"}
+}
+
+local SelectedTab = "Combat"
+local TabButtons = {}
+
+local function SelectTab(name)
+    SelectedTab = name
+
+    PageTitle.Text = name
+    PageDescription.Text = "Zelix Client / " .. name
+
+    Search.Text = ""
+
+    for tabName, button in pairs(TabButtons) do
+        local selected = tabName == name
+
+        Animate(button, {
+            BackgroundColor3 = selected and Theme.Hover or Theme.Sidebar
+        })
+
+        local label = button:FindFirstChild("Label")
+        local icon = button:FindFirstChild("Icon")
+
+        if label then
+            Animate(label, {
+                TextColor3 = selected and Theme.White or Theme.Gray
+            })
+        end
+
+        if icon then
+            Animate(icon, {
+                TextColor3 = selected and Theme.White or Theme.Gray
+            })
+        end
+    end
+end
+
+for index, tab in ipairs(Tabs) do
+
+    local Button = New("TextButton", {
+        Name = tab.Name,
+        Size = UDim2.new(1, 0, 0, 37),
+        BackgroundColor3 = Theme.Sidebar,
+        Text = "",
+        AutoButtonColor = false,
+        LayoutOrder = index
+    }, Navigation)
+
+    Round(Button, 10)
+
+    New("TextLabel", {
+        Name = "Icon",
+        Size = UDim2.fromOffset(28, 37),
+        Position = UDim2.fromOffset(9, 0),
+        BackgroundTransparency = 1,
+        Text = tab.Icon,
+        TextColor3 = Theme.Gray,
+        Font = Enum.Font.GothamBold,
+        TextSize = 15
+    }, Button)
+
+    New("TextLabel", {
+        Name = "Label",
+        Size = UDim2.new(1, -45, 1, 0),
+        Position = UDim2.fromOffset(39, 0),
+        BackgroundTransparency = 1,
+        Text = tab.Name,
+        TextColor3 = Theme.Gray,
+        Font = Enum.Font.GothamMedium,
+        TextSize = 12,
+        TextXAlignment = Enum.TextXAlignment.Left
+    }, Button)
+
+    TabButtons[tab.Name] = Button
+
+    Button.MouseButton1Click:Connect(function()
+        SelectTab(tab.Name)
+    end)
+
+    Button.MouseEnter:Connect(function()
+        if SelectedTab ~= tab.Name then
+            Animate(Button, {
+                BackgroundColor3 = Theme.Hover
+            })
+        end
+    end)
+
+    Button.MouseLeave:Connect(function()
+        if SelectedTab ~= tab.Name then
+            Animate(Button, {
+                BackgroundColor3 = Theme.Sidebar
+            })
+        end
+    end)
+end
+
+-- SEARCH PLACEHOLDER
+
+Search:GetPropertyChangedSignal("Text"):Connect(function()
+    -- Module search will be connected when modules are added.
+end)
+
+-- MINIMIZED SQUARE
+
+local Mini = New("TextButton", {
+    Name = "ZelixMini",
+    Size = UDim2.fromOffset(55, 55),
+    Position = UDim2.new(0, 20, 0.5, -27),
+    BackgroundColor3 = Theme.Background,
+    Text = "Z",
+    TextColor3 = Theme.White,
+    Font = Enum.Font.GothamBold,
+    TextSize = 25,
+    AutoButtonColor = false,
+    Visible = false
+}, GUI)
+
+Round(Mini, 17)
+
+New("UIStroke", {
+    Color = Theme.White,
+    Transparency = 0.75,
+    Thickness = 1
+}, Mini)
+
+Minimize.MouseButton1Click:Connect(function()
+    Animate(Main, {
+        Size = UDim2.fromOffset(0, 0)
     }, 0.2)
 
-    task.wait(0.25)
+    task.wait(0.2)
+    Main.Visible = false
+    Main.Size = UDim2.fromOffset(650, 390)
+    Mini.Visible = true
+end)
+
+Mini.MouseButton1Click:Connect(function()
+    Mini.Visible = false
+    Main.Visible = true
+    Main.Size = UDim2.fromOffset(0, 0)
+
+    Animate(Main, {
+        Size = UDim2.fromOffset(650, 390)
+    }, 0.25)
+end)
+
+Close.MouseButton1Click:Connect(function()
     GUI:Destroy()
 end)
 
--- OPEN / CLOSE WITH RIGHT SHIFT
+-- INITIALIZATION
 
-UserInputService.InputBegan:Connect(function(input, processed)
-    if processed then return end
-
-    if input.KeyCode == Enum.KeyCode.RightShift then
-        Main.Visible = not Main.Visible
-    end
-end)
-
--- INITIALIZE
-
-LoadTab("Visuals")
-
-Main.Size = UDim2.fromOffset(0, 0)
-
-Tween(Main, {
-    Size = UDim2.fromOffset(790, 455)
-}, 0.4)
+SelectTab("Combat")
